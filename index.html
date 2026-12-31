@@ -502,7 +502,7 @@ function frame(now) {
         gl.uniform3fv(U('primary'), rgb(hueA, .55, .42));
         gl.uniform3fv(U('track'), rgb(hueA, .65, .87));
         gl.uniform4f(U('slider'), sx, sy, sw, knob * size);
-        gl.uniform1f(U('waveAmp'), (2 + punch * 2) * amp * desk * Math.min(1, Math.max(0, knob - 34) / 40));
+        gl.uniform1f(U('waveAmp'), (2 + punch * 2) * amp * desk * Math.min(1, Math.max(0, knob - 18) / 10));
         gl.uniform3fv(U('tintA'), rgb(hueA, .7, .6));
         const heights = new Float32Array(96);
         heights.set(cava);
