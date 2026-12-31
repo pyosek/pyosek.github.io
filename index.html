@@ -53,7 +53,7 @@ h1 { display: flex; align-items: center; gap: 8px; font-family: 'Dela Gothic One
 <body>
 <canvas id="gl"></canvas>
 
-<div id="intro" class="screen"><button id="enter">ENTER</button></div>
+<div id="intro" class="screen hidden"><button id="enter">ENTER</button></div>
 
 <div id="main" class="screen hidden">
   <div id="card">
@@ -449,7 +449,10 @@ let corner = 10, press = 1, pressed = false;
 
 function frame(now) {
     const t = now / 1000;
-    if (loaded) ready = Math.min(1, ready + Math.min(.05, t - last) / 1.2);
+    if (loaded) {
+        ready = Math.min(1, ready + Math.min(.05, t - last) / 1.2);
+        if (!entered) $('intro').classList.remove('hidden');
+    }
     drawBackdrop(t, Math.min(.1, t - last));
     last = t;
     drawWave(now);
@@ -528,6 +531,10 @@ if (!initGL()) document.body.classList.add('noglass');
 addEventListener('resize', resize);
 resize();
 loadPaper(['background.jpg', 'background.png']);
+setTimeout(() => {
+    loaded = true;
+    if (!entered) $('intro').classList.remove('hidden');
+}, 5000);
 requestAnimationFrame(frame);
 addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
 document.documentElement.addEventListener('pointerleave', () => { mouse.x = mouse.y = -999; });
