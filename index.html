@@ -14,7 +14,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #fff; colo
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; transition: opacity .9s, visibility .9s; }
 .hidden { opacity: 0; visibility: hidden; }
 button, a { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-decoration: none; }
-a:hover, .link:hover { text-decoration: underline; }
+* { -webkit-tap-highlight-color: transparent; }
+a { -webkit-touch-callout: none; }
+@media (hover: hover) { a:hover, .link:hover { opacity: .65; } }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 #enter { font-family: 'Dela Gothic One', sans-serif; font-size: 18px; letter-spacing: .18em; padding: 17px 52px; border-radius: 16px; }
 #card { position: relative; width: 100%; max-width: 310px; padding: 26px 22px 18px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -29,6 +31,7 @@ h1 { display: flex; align-items: center; gap: 8px; font-family: 'Dela Gothic One
 .wavy input:focus, .wavy input:focus-visible { outline: none; }
 #pbtn { width: 30px; height: 30px; flex-shrink: 0; border-radius: 9px; font-size: 10px; color: var(--primary); transition: border-radius .3s; }
 #pbtn.paused { border-radius: 50%; }
+#ptime { flex-shrink: 0; min-width: 4ch; text-align: center; }
 #pbtn { display: flex; align-items: center; justify-content: center; padding: 0; }
 #pbtn svg { width: 40%; height: 40%; fill: currentColor; }
 #pbtn .i-play, #pbtn.paused .i-pause { display: none; }
@@ -86,7 +89,8 @@ uniform float bars[96];
 uniform int count;
 uniform vec4 part, slider;
 uniform vec3 tintA;
-uniform float roundness, waveAmp, unit, phase;
+uniform float roundness, waveAmp, unit, phase, ready;
+float cast_ = 0.16;
 uniform vec3 primary, track;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -142,7 +146,7 @@ vec3 shade(vec3 col, vec2 p, float sd, vec2 g, float small, float alpha, vec3 ti
 vec3 pane(vec3 col, vec2 p, vec2 q, vec2 hs, float radius, float alpha, vec3 tint, float amount) {
     float r = min(radius, min(hs.x, hs.y));
     float sd = roundBox(q, hs, r);
-    col *= 1.0 - 0.16 * alpha * (1.0 - smoothstep(-2.0, 16.0, roundBox(q - vec2(0.0, 5.0), hs, r))) * step(0.0, sd);
+    col *= 1.0 - cast_ * alpha * (1.0 - smoothstep(-2.0, 16.0, roundBox(q - vec2(0.0, 5.0), hs, r))) * step(0.0, sd);
     vec2 d2 = abs(q) - (hs - r), sg = sign(q + 0.001), m = max(d2, 0.0);
     vec2 g = length(m) > 1e-4 ? normalize(m) * sg : (d2.x > d2.y ? vec2(sg.x, 0.0) : vec2(0.0, sg.y));
     return shade(col, p, sd, g, min(hs.x, hs.y), alpha, tint, amount);
@@ -151,7 +155,11 @@ vec3 pane(vec3 col, vec2 p, vec2 q, vec2 hs, float radius, float alpha, vec3 tin
 float wavy(float x) { return waveAmp * sin(14.0 * 3.14159265 * x / slider.z + phase); }
 
 vec3 tube(vec3 col, vec2 p, vec2 u, float x0, float x1, float radius, float wave, float alpha, vec3 tint, float amount) {
-    if (x1 <= x0) return col;
+    float fade = smoothstep(-2.0 * radius, 2.0 * radius, x1 - x0);
+    if (fade <= 0.0) return col;
+    x1 = max(x1, x0);
+    alpha *= fade;
+    radius *= 0.4 + 0.6 * fade;
     float x = clamp(u.x, x0, x1);
     float k = wave * (wavy(x + 0.5) - wavy(x - 0.5));
     vec2 v = vec2(u.x - x, (u.y - wave * wavy(x)) / sqrt(1.0 + k * k));
@@ -170,7 +178,9 @@ void main() {
     float bh = bars[n0] * size.y;
     if (bh > 6.0) {
         vec2 hs = vec2(slot * 0.4, bh * 0.5 + 12.0);
+        cast_ = 0.0;
         col = pane(col, p, vec2(p.x - (float(n0) + 0.5) * slot, p.y - (size.y - bh * 0.5 + 12.0)), hs, hs.x * 0.8, 1.0, tintA, 0.2);
+        cast_ = 0.16;
     }
 
     vec2 local = vec2(0.0);
@@ -198,7 +208,7 @@ void main() {
     float d = max(0.0, 60.0 - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0));
     float n = 0.65 * noise(p / 75.0 + vec2(time * 0.35, -time * 0.27)) + 0.35 * noise(p / 27.0 - vec2(time * 0.55, time * 0.4));
     float reach = (44.0 + 34.0 * min(beat, 1.0)) * (0.45 + 1.1 * n);
-    float a = pow(1.0 - smoothstep(0.0, reach, d), 1.2) * (0.68 + 0.14 * min(beat, 1.0));
+    float a = pow(1.0 - smoothstep(0.0, reach, d), 1.2) * (0.68 + 0.14 * min(beat, 1.0)) * ready;
     vec3 glow = colorA;
     col = mix(col, mix(glow, vec3(1.0), 0.18 * a), a);
 
@@ -206,7 +216,7 @@ void main() {
     vec2 spot = vec2(hash(cell), hash(cell + 7.3)) * 0.7 + 0.15;
     float spark = (1.0 - smoothstep(0.5, 1.8, length(fract(gp) - spot) * 34.0)) * step(0.6, hash(cell + 3.1))
         * (0.5 + 0.5 * sin(time * 3.0 + hash(cell) * 6.28)) * (1.0 - smoothstep(reach * 0.6, min(reach * 1.5, 120.0), d));
-    col = mix(col, vec3(1.0), spark);
+    col = mix(col, vec3(1.0), spark * ready);
     frag = vec4(col, 1.0);
 }
 </script>
@@ -223,7 +233,7 @@ const fine = matchMedia('(pointer: fine)').matches;
 const paper = document.createElement('canvas');
 const mouse = { x: -999, y: -999, px: 0, py: 0 };
 const lean = { x: 0, y: 0 };
-let image = null, hueA = 350, hueB = 195, amp = 0, shown = 0;
+let image = null, hueA = 350, hueB = 195, amp = 0, shown = 0, offset = 0, previous = 0;
 
 function rgb2hsl(r, g, b) {
     r /= 255; g /= 255; b /= 255;
@@ -270,14 +280,17 @@ function cover() {
     paper.getContext('2d').drawImage(image, (paper.width - image.width * k) / 2, (paper.height - image.height * k) / 2, image.width * k, image.height * k);
 }
 
+let loaded = false, ready = 0;
+
 function loadPaper(names) {
-    if (!names.length) return;
+    if (!names.length) { loaded = true; return; }
     const img = new Image();
     img.onerror = () => loadPaper(names.slice(1));
     img.onload = () => {
-        try { palette(img); image = img; cover(); }
+        try { palette(img); image = img; cover(); loaded = true; }
         catch (e) {
             U = null;
+            loaded = true;
             document.body.classList.add('noglass');
             document.body.style.background = `url(${names[0]}) center / cover`;
             const old = $('gl');
@@ -357,7 +370,7 @@ function drawBackdrop(t, dt) {
         const zoom = 1 + (calm ? 0 : beat * .045);
         bx.drawImage(paper, W / 2 - paper.width * zoom / 2 - W * mouse.px * .04, H / 2 - paper.height * zoom / 2 - H * mouse.py * .04, paper.width * zoom, paper.height * zoom);
     }
-    bx.globalAlpha = .9;
+    bx.globalAlpha = .9 * ready;
     for (const q of petals) {
         q.y += q.v * (1 + beat * 8) * step;
         q.x += (Math.sin(t + q.a) * .8 - .35) * step;
@@ -391,7 +404,12 @@ function drawBackdrop(t, dt) {
     bx.globalAlpha = .08;
     bx.fillStyle = '#fff';
     const slot = W / cava.length;
-    cava.forEach((v, i) => bx.fillRect(i * slot + slot * .1, H - v * H, slot * .8, v * H));
+    cava.forEach((v, i) => {
+        if (v * H <= 6) return;
+        bx.beginPath();
+        bx.roundRect(i * slot + slot * .1, H - v * H, slot * .8, v * H + 24, slot * .32);
+        bx.fill();
+    });
     bx.globalAlpha = 1;
 }
 
@@ -404,10 +422,14 @@ function drawWave(now) {
     wx.setTransform(2, 0, 0, 2, 0, 0);
     wx.clearRect(0, 0, w, hh);
     const value = seeking ? seek.value / 1000 : audio.duration > 0 ? audio.currentTime / audio.duration : 0;
-    shown += (value - shown) * (seeking ? 1 : .15);
     const dt = Math.min(.05, (now - waveLast) / 1000);
+    if (seeking) offset = 0;
+    else if (Math.abs(value - previous) > .02) offset = shown - value;
+    offset *= Math.exp(-dt * 7);
+    previous = value;
+    shown = value + offset;
     waveLast = now;
-    run = Math.max(0, Math.min(1, run + (target > 0 ? dt : -dt) / 1.2));
+    run = Math.max(0, Math.min(1, run + (want && !audio.paused ? dt : -dt) / 1.2));
     amp = run * run * (3 - 2 * run);
     phase = (phase + dt * 2.5 * amp) % (Math.PI * 2);
     const x = 22 + shown * (w - 25), css = getComputedStyle(document.documentElement);
@@ -427,6 +449,7 @@ let corner = 10, press = 1, pressed = false;
 
 function frame(now) {
     const t = now / 1000;
+    if (loaded) ready = Math.min(1, ready + Math.min(.05, t - last) / 1.2);
     drawBackdrop(t, Math.min(.1, t - last));
     last = t;
     drawWave(now);
@@ -472,10 +495,11 @@ function frame(now) {
         gl.uniform1f(U('roundness'), corner * press * desk);
         gl.uniform1f(U('unit'), desk * size);
         gl.uniform1f(U('phase'), phase);
+        gl.uniform1f(U('ready'), ready);
         gl.uniform3fv(U('primary'), rgb(hueA, .55, .42));
         gl.uniform3fv(U('track'), rgb(hueA, .65, .87));
         gl.uniform4f(U('slider'), sx, sy, sw, knob * size);
-        gl.uniform1f(U('waveAmp'), (2 + punch * 2) * amp * desk);
+        gl.uniform1f(U('waveAmp'), (2 + punch * 2) * amp * desk * Math.min(1, Math.max(0, knob - 34) / 40));
         gl.uniform3fv(U('tintA'), rgb(hueA, .7, .6));
         const heights = new Float32Array(96);
         heights.set(cava);
@@ -509,38 +533,55 @@ addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY;
 document.documentElement.addEventListener('pointerleave', () => { mouse.x = mouse.y = -999; });
 
 const VOL = .55;
-let seeking = false, entered = false, paused = false, vol = 0, target = 0, step = 0;
+let seeking = false, entered = false, paused = false, want = false, fadeMs = 3500;
+let from = 0, to = 0, t0 = 0, dur = 1;
 
-function fadeTo(v, ms) {
-    target = v;
-    step = Math.abs(v - vol) / (ms / 30);
+const level = () => from + (to - from) * Math.min(1, (performance.now() - t0) / dur);
+
+function ramp(v, ms) {
+    from = level(); to = v; t0 = performance.now(); dur = ms;
     if (master) {
         const g = master.gain, now = actx.currentTime;
         g.cancelScheduledValues(now);
-        g.setValueAtTime(g.value, now);
+        g.setValueAtTime(from, now);
         g.linearRampToValueAtTime(v, now + ms / 1000);
     }
 }
 
 setInterval(() => {
-    vol = vol < target ? Math.min(target, vol + step) : Math.max(target, vol - step);
-    const d = audio.duration, c = audio.currentTime;
+    const vol = level(), d = audio.duration, c = audio.currentTime;
     let e = d > 0 ? Math.max(0, Math.min(1, c / 2.5, (d - c) / 3.5)) : 1;
     e = e * e * (3 - 2 * e);
-    audio.volume = master ? e : vol * e;
-    if (target === 0 && (vol === 0 || document.hidden) && !audio.paused) audio.pause();
+    audio.volume = Math.max(0, Math.min(1, master ? e : vol * e));
+    if (!want && vol === 0 && !audio.paused) audio.pause();
 }, 30);
 
+function start() {
+    if (actx && actx.state !== 'running') actx.resume().catch(() => {});
+    audio.play().then(() => { if (want && to !== VOL) ramp(VOL, fadeMs); }).catch(e => {
+        if (want && e.name === 'NotAllowedError') setPaused(true);
+    });
+}
+
 function play(ms) {
-    if (actx) actx.resume();
-    audio.play().then(() => fadeTo(VOL, ms)).catch(() => {});
+    want = true;
+    fadeMs = ms;
+    start();
+}
+
+function stop(ms) {
+    want = false;
+    ramp(0, ms);
 }
 
 function setPaused(v) {
     paused = v;
     pbtn.classList.toggle('paused', v);
-    v ? fadeTo(0, 1200) : play(1200);
+    v ? stop(1200) : play(1200);
 }
+
+audio.addEventListener('canplay', () => { if (want && audio.paused) start(); });
+addEventListener('pointerdown', () => { if (want && (audio.paused || (actx && actx.state !== 'running'))) start(); });
 
 function setupAudio() {
     if (location.protocol === 'file:') return;
@@ -587,8 +628,8 @@ audio.ontimeupdate = () => {
     $('ptime').textContent = Math.floor(c / 60) + ':' + String(c % 60).padStart(2, '0');
 };
 
-const leave = () => { if (entered && !paused) fadeTo(0, 2000); };
-const back = () => { if (entered && !paused) play(1500); };
+const leave = () => { if (entered && !paused && want) stop(2000); };
+const back = () => { if (entered && !paused && !want && !document.hidden) play(1500); };
 addEventListener('blur', leave);
 addEventListener('focus', back);
 document.addEventListener('visibilitychange', () => document.hidden ? leave() : back());
